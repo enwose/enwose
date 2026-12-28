@@ -6,7 +6,8 @@ from PIL import Image
 import timeline as T
 
 W, H = 1764, 824
-SHUTTER = .42
+SHUTTER = .42            # same exposure as the 3D render
+MENU_SHUTTER = .10       # shorter for the menu, so its small labels stay readable while the camera pushes in
 
 
 def _frame(phi, tau):
@@ -33,11 +34,13 @@ def corners(name, t, grow=(0, 0)):
     return np.stack([W / 2 + q @ r / z * s, H / 2 - q @ u / z * s], 1).astype(np.float32), z
 
 
-def track(img, name, t, n=9):
+def track(img, name, t, shutter=SHUTTER):
     """Warp a screen image into the shot, averaged over the shutter. img: float32 HxWx3, 0..1."""
     h, w = img.shape[:2]; src = np.float32([[0, 0], [w, 0], [w, h], [0, h]]) - .5
-    acc = np.zeros((H, W, 3), np.float32); k = 0
-    for d in (np.linspace(-.5, .5, n) * SHUTTER / T.FPS):
+    acc = np.zeros((H, W, 3), np.float32); k = 0; half = shutter / T.FPS / 2
+    travel = np.linalg.norm(corners(name, t + half)[0] - corners(name, t - half)[0], axis=1).max()
+    n = int(np.clip(travel / .7, 6, 63)) + 1            # copies under a pixel apart; wider gaps turn thin lettering into ghosts
+    for d in np.linspace(-half, half, n):
         dst, z = corners(name, t + d)
         if z.min() < .02:
             continue
@@ -89,13 +92,13 @@ def finish(f, frames, masks, work):
             pane, z = corners("mmi", t, GLASS)
             if z.min() > .02:
                 dim = np.maximum(dim, cv2.fillConvexPoly(np.zeros((H, W), np.float32), np.round(pane).astype(np.int32), 1.0) * T.ramp(t, 6.95, 7.20))
-            x = x * (1 - .85 * cv2.GaussianBlur(dim, (0, 0), 6)[..., None])
+            x = x * (1 - .95 * cv2.GaussianBlur(dim, (0, 0), 6)[..., None])
         if T.cluster(t) > 0 and m[..., 1].max() > .02:
             if "cl" not in _cache:
                 _cache["cl"] = load(f"{work}/cluster.png")
             x = x + track(_cache["cl"], "cluster", t) * m[..., 1:2] * T.cluster(t) * .92
         if ui is not None and ui.max() > 0:
-            x = x + track(ui, "mmi", t) * m[..., 0:1]
+            x = x + track(ui, "mmi", t, MENU_SHUTTER) * m[..., 0:1]
     x = 1 - (1 - np.clip(x, 0, 1)) * (1 - np.clip(glow(np.clip(x, 0, 1)) * (1 - k), 0, 1))
     x = x * (VIG * (1 - k) + k)
     x = x * T.ramp(t, -.05, .22)
