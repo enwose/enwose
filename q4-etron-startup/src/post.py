@@ -81,6 +81,10 @@ def finish(f, frames, masks, work):
         m = load(mp)
         if m.shape[1] != W:
             m = cv2.resize(m, (W, H), interpolation=cv2.INTER_LINEAR)
+        lit = T.ramp(t, 6.75, 7.10)                    # a lit screen drowns the reflections in its own glass
+        if lit > 0 and m[..., 0].max() > .02:
+            near = cv2.GaussianBlur(cv2.dilate(m[..., 0], np.ones((25, 25), np.uint8)), (0, 0), 8)
+            x = x * (1 - .85 * lit * near[..., None])
         if T.cluster(t) > 0 and m[..., 1].max() > .02:
             if "cl" not in _cache:
                 _cache["cl"] = load(f"{work}/cluster.png")

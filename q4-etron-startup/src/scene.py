@@ -133,9 +133,16 @@ def materials(anim, work):
     M["glass"] = thin_glass("glass", (.10, .11, .12)); M["glass_ws"] = thin_glass("glass_ws", (.62, .66, .68))
     M["lens"] = thin_glass("lens", (.95, .97, 1.0), .9)
     M["lamp_dark"] = pbr("lamp_dark", (.012, .012, .014), .22)
-    for nm, col, fn in (("drl", (.84, .92, 1.0), T.drl), ("lamp_eye", (.80, .90, 1.0), T.lamp_eye), ("tail", (1.0, .015, .008), T.tail)):
-        m = pbr(nm, (.02, .02, .02) if nm != "tail" else (.16, .002, .002), .12, emit=1, ecol=col); M[nm] = m
+    for nm, col, fn in (("drl", (.84, .92, 1.0), T.drl), ("lamp_eye", (.80, .90, 1.0), T.lamp_eye)):
+        m = pbr(nm, (.02, .02, .02), .12, emit=1, ecol=col); M[nm] = m
         anim.socket(m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"], fn)
+    # the tail lamp is a thin skin: it glows outward only, or its back would show through the cabin from the front
+    m = pbr("tail", (.16, .002, .002), .12, emit=1, ecol=(1.0, .015, .008)); M["tail"] = m; nt = m.node_tree
+    geo = N(nt, "ShaderNodeNewGeometry"); out = N(nt, "ShaderNodeVectorMath", operation="SUBTRACT"); out.inputs[1].default_value = (2.4, 0, .9)
+    dot = N(nt, "ShaderNodeVectorMath", operation="DOT_PRODUCT"); nt.links.new(geo.outputs["Position"], out.inputs[0])
+    nt.links.new(out.outputs["Vector"], dot.inputs[0]); nt.links.new(geo.outputs["Normal"], dot.inputs[1])
+    lit = N(nt, "ShaderNodeValue"); anim.socket(lit.outputs[0], T.tail)
+    nt.links.new(math_node(nt, "MULTIPLY", math_node(nt, "GREATER_THAN", dot.outputs["Value"], 0.0), lit.outputs[0]), nt.nodes["Principled BSDF"].inputs["Emission Strength"])
     M["tyre"] = pbr("tyre", (.010, .010, .011), .50)
     M["rim_bright"] = pbr("rim_bright", (.78, .80, .84), .33, 1); M["rim_dark"] = pbr("rim_dark", (.012, .013, .014), .22, coat=.6)
     M["disc"] = pbr("disc", (.13, .135, .145), .34, 1); M["caliper"] = pbr("caliper", (.045, .046, .05), .32, .7)
