@@ -149,7 +149,8 @@ def materials(anim, work):
     M["void"] = pbr("void", (.0006, .0006, .0006), 1, spec=0)
     # platform
     M["cast"] = pbr("cast", (.33, .345, .365), .36, 1); M["alu"] = pbr("alu", (.56, .58, .61), .27, 1)
-    M["module"] = pbr("module", (.010, .010, .012), .24, coat=.4); M["spine"] = pbr("spine", (.006, .006, .0075), .30, coat=.5)
+    M["module"] = pbr("module", (.010, .010, .012), .46)          # satin: a gloss coat makes the ceiling lights blink from slat to slat
+    M["spine"] = pbr("spine", (.006, .006, .0075), .30, coat=.5)
     M["spring"] = pbr("spring", (.05, .05, .055), .3, .4); M["rubber"] = pbr("rubber", (.012, .012, .013), .45)
     M["orange"] = pbr("orange", (.95, .20, .012), .38)
     m = pbr("letter", (.86, .88, .92), .26, 1, emit=1, ecol=(.86, .92, 1)); M["letter"] = m
