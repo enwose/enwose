@@ -2,6 +2,7 @@
 # Rebuilds everything from scratch into out/: fonts, textures, models, frames, videos, boot-animation zips.
 # Needs Python with requirements.txt installed, plus ffmpeg and curl. Allow about an hour on four CPU cores.
 # Rendering picks up where it left off if you stop it and run this again.
+# For a screen of another size: ./build.sh --size 1920x720
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 py="${PYTHON:-python3}"
@@ -24,7 +25,6 @@ cd "$here/src"
 "$py" ui.py "$work/fonts" "$work"
 "$py" q4_chassis.py "$work"
 "$py" q4_cabin.py 0.007 "$work"
-[ "${1:-}" = "--models-only" ] && exit 0
 "$py" render.py "$work" "$work/fonts" "$work/masks" 157 239 --spp 12 --mask
 "$py" render.py "$work" "$work/fonts" "$work/frames" 1 239
-"$py" package.py "$work" "$work/frames" "$work/masks" "$here/out"
+"$py" package.py "$work" "$work/frames" "$work/masks" "$here/out" "$@"

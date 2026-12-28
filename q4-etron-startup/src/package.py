@@ -1,8 +1,8 @@
 """Finishes the rendered frames and writes the deliverables, then checks them.
 
-package.py WORK FRAMES MASKS OUT [--procs 4]
+package.py WORK FRAMES MASKS OUT [--size 1920x720] [--procs 4]
 
-For each Q4 e-tron screen size: an MP4 and an Android bootanimation.zip.
+For each Q4 e-tron screen size, or the size given: an MP4 and an Android bootanimation.zip.
 """
 import argparse
 import io
@@ -19,17 +19,26 @@ from PIL import Image
 import post
 import timeline as T
 
-SIZES = {"11.6in": (1764, 824), "10.1in": (1540, 720)}
+SIZES = {"11.6in_1764x824": (1764, 824), "10.1in_1540x720": (1540, 720)}
 PART0_END = T.N_FRAMES - 20                 # film plus a short hold; the last frame then repeats for as long as booting takes
 
 
+def fit(im, size):
+    """Scale to the screen. If its shape differs, keep the whole picture and fill the rest with black."""
+    if im.size == size:
+        return im
+    if abs(size[0] / size[1] / (im.width / im.height) - 1) < .01:
+        return im.resize(size, Image.LANCZOS)
+    s = min(size[0] / im.width, size[1] / im.height); w, h = round(im.width * s), round(im.height * s)
+    out = Image.new("RGB", size); out.paste(im.resize((w, h), Image.LANCZOS), ((size[0] - w) // 2, (size[1] - h) // 2))
+    return out
+
+
 def one(job):
-    f, frames, masks, work, tmp = job
+    f, frames, masks, work, tmp, sizes = job
     x = Image.fromarray(post.finish(f, frames, masks, work))
-    for name, size in SIZES.items():
-        y = x if x.size == size else x.resize(size, Image.LANCZOS)
-        y.save(f"{tmp}/{name}/{f:04d}.png", compress_level=1)
-    return f
+    for name, size in sizes.items():
+        fit(x, size).save(f"{tmp}/{name}/{f:04d}.png", compress_level=1)
 
 
 def mp4(src, dst):
@@ -47,6 +56,16 @@ def bootzip(src, dst, size):
         for i, f in enumerate(range(1, PART0_END + 1)):
             z.writestr(f"part0/{i:04d}.jpg", jpg(f, 91))
         z.writestr("part1/0000.jpg", jpg(T.N_FRAMES, 96))
+
+
+def parse_size(s):
+    try:
+        w, h = map(int, s.lower().split("x"))
+    except ValueError:
+        raise argparse.ArgumentTypeError("write it as WIDTHxHEIGHT, for example 1920x720")
+    if min(w, h) < 2 or w % 2 or h % 2:
+        raise argparse.ArgumentTypeError("width and height must be even numbers")
+    return w, h
 
 
 def check_zip(p, size):
@@ -80,8 +99,9 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     for k in ("work", "frames", "masks", "out"):
         ap.add_argument(k)
-    ap.add_argument("--procs", type=int, default=4)
+    ap.add_argument("--size", type=parse_size); ap.add_argument("--procs", type=int, default=4)
     a = ap.parse_args()
+    sizes = {f"{a.size[0]}x{a.size[1]}": a.size} if a.size else SIZES
     need = [f for f in range(1, T.N_FRAMES + 1) if T.t_of(f) < T.T_FULL]
     miss = [f for f in need if not os.path.exists(f"{a.frames}/{f:04d}.png")]
     if miss:
@@ -89,13 +109,12 @@ if __name__ == "__main__":
     os.makedirs(a.out, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix="q4film_")
     try:
-        for name in SIZES:
+        for name in sizes:
             os.makedirs(f"{tmp}/{name}")
         with ProcessPoolExecutor(a.procs) as ex:
-            list(ex.map(one, [(f, a.frames, a.masks, a.work, tmp) for f in range(1, T.N_FRAMES + 1)], chunksize=4))
-        for name, size in SIZES.items():
-            tag = f"{name}_{size[0]}x{size[1]}"
-            v, z = f"{a.out}/q4-etron-startup_{tag}.mp4", f"{a.out}/bootanimation_{tag}.zip"
+            list(ex.map(one, [(f, a.frames, a.masks, a.work, tmp, sizes) for f in range(1, T.N_FRAMES + 1)], chunksize=4))
+        for name, size in sizes.items():
+            v, z = f"{a.out}/q4-etron-startup_{name}.mp4", f"{a.out}/bootanimation_{name}.zip"
             mp4(f"{tmp}/{name}", v); bootzip(f"{tmp}/{name}", z, size)
             print(f"{os.path.basename(v)}  {os.path.getsize(v) / 1e6:.1f} MB  {check_mp4(v, size)}")
             print(f"{os.path.basename(z)}  {os.path.getsize(z) / 1e6:.1f} MB  {check_zip(z, size)}")

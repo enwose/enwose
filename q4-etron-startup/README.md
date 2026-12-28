@@ -33,7 +33,7 @@ These steps are for the Carlinkit TBox Ambient, Plus and Ultra 1. They come from
 
 Other boxes differ, so check before buying that the box accepts a custom boot animation and works with the type of CarPlay in your car.
 
-**The files have not been tried on a real car or box.** They follow the standard Android boot-animation layout, and `src/package.py` checks that every time it builds them. If a box shows the picture stretched or cropped, it is running at a different resolution from the screen: change `SIZES` in `src/package.py` to the size the box reports and run `build.sh` again.
+**The files have not been tried on a real car or box.** They follow the standard Android boot-animation layout, and `src/package.py` checks that every time it builds them. If a box shows the picture stretched or cropped, it is running at a different resolution from the screen. Build a version for the resolution it reports, for example `./build.sh --size 1920x720`.
 
 ## Accuracy
 
@@ -48,6 +48,8 @@ pip install -r requirements.txt
 ```bash
 ./build.sh
 ```
+
+This needs `ffmpeg` and `curl`, and takes about an hour on four CPU cores.
 
 Timing, camera path and lighting are all in `src/timeline.py`; colours and materials are in `src/scene.py`. Lettering uses Archivo (SIL Open Font License), downloaded during the build.
 
