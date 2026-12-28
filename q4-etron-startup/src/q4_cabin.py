@@ -5,7 +5,7 @@ from geom import *
 import timeline as T
 
 SW_C = np.array([1.140, 0.370, 0.962]); SW_TILT = np.deg2rad(24)
-VC_C = np.array([0.905, 0.370, 1.036]); VC_W, VC_H = 0.246, 0.0925
+VC_C = np.array([0.920, 0.370, 1.036]); VC_W, VC_H = 0.246, 0.0925
 
 
 def frame(phi, tau):
@@ -124,12 +124,13 @@ def dashboard():
     P = {}
     # section x,z from windscreen base, over the top, down the face to the knee area
     ny = 120; Y = np.linspace(-.745, .745, ny)
-    sec = np.array([(.480, 1.040), (.60, 1.052), (.72, 1.058), (.82, 1.052), (.880, 1.036), (.905, 1.012), (.908, .985), (.898, .958), (.890, .946),
+    sec = np.array([(.185, 1.030), (.33, 1.040), (.48, 1.046), (.60, 1.052), (.72, 1.058), (.82, 1.052), (.880, 1.036), (.905, 1.012), (.908, .985), (.898, .958), (.890, .946),
                     (.900, .936), (.922, .920), (.938, .892), (.934, .864), (.910, .840), (.885, .800), (.862, .730), (.83, .62), (.79, .50)])
-    n = 90
+    n = 104
     V = np.zeros((ny, n, 3))
     for i, y in enumerate(Y):
         s = sec.copy(); e = np.abs(y) / .745
+        s[0, 0] += .20 * e ** 3.4; s[1, 0] += .13 * e ** 3.4            # front edge follows the base of the windscreen
         s[:, 0] += .055 * e ** 4                       # wraps toward the doors
         s[:, 1] -= .020 * e ** 5
         c = curve(s, n, sigma=1.1)
@@ -143,7 +144,7 @@ def dashboard():
     P["dash_stitch"] = (merge(*st), "stitch")
     # closed ends, seen when the door is open
     s = sec.copy(); s[:, 0] += .055; s[:, 1] -= .020
-    cap = np.vstack([curve(s, 60, sigma=1.1), [(.480, .48)]])
+    s = s[2:]; cap = np.vstack([curve(s, 60, sigma=1.1), [(.480, .48)]])
     P["dash_caps"] = (merge(*[prism(cap, min(a, b), max(a, b), "xz", .002) for a, b in ((.744, .752), (-.744, -.752))]), "satin_black")
     # ambient contour set into the shadow gap, full width
     y = np.linspace(-.735, .735, 160); e = np.abs(y) / .745
@@ -219,7 +220,7 @@ def dashboard():
     P["start_ring"] = (tube(np.stack([1.225 + .0205 * np.cos(np.linspace(0, 2 * np.pi, 50, endpoint=False)), -.040 + .0205 * np.sin(np.linspace(0, 2 * np.pi, 50, endpoint=False)), np.full(50, .7012)], 1), .0011, 6, closed=True), "icon_red")
     P["tunnel"] = (merge(box((1.35, 0, .52), (.75, .23, .20), .04), box((1.56, 0, .735), (.27, .20, .060), .022)), "leather")
     P["floor_in"] = (box((1.65, 0, .37), (2.3, 1.44, .05), .01), "headliner")
-    P["bulkhead"] = (box((.52, 0, .70), (.03, 1.46, .66), .01), "headliner")
+    P["bulkhead"] = (box((.52, 0, .685), (.03, 1.46, .63), .01), "headliner")
     return P
 
 
@@ -253,7 +254,7 @@ def door_card(Ys):
     P["dc_top"] = (tube(np.stack([x, yin(x, np.full(60, .985)) - .008, np.full(60, .985)], 1), .034, 14, flat=.9), "dash")
     xs_ = np.linspace(.74, 1.58, 80); ys_ = yin(xs_, np.full(80, .985)) - .0395
     P["dc_stitch"] = (stitches(np.stack([xs_, ys_, np.full(80, .985)], 1), np.array([0, -1.0, 0])), "stitch")
-    z = .925 - .010 * t
+    x = .72 + t * (1.49 - .72); z = .925 - .010 * t                     # ends well short of the door's edge: the camera passes close by
     P["dc_amb"] = (tube(np.stack([x, yin(x, z) - .013, z], 1), .0021, 8), "ambient")
     P["dc_blade"] = (tube(np.stack([x, yin(x, z - .035) - .010, z - .035], 1), .0042, 10, flat=2.4), "trim_alu")
     xa = np.linspace(1.02, 1.52, 40); ya = yin(xa, np.full(40, .775))
@@ -267,6 +268,7 @@ def door_card(Ys):
 
 
 def build(ext, maps):
+    """ext: the uncut outer skins (body, doors); maps: surface look-ups."""
     Xf, Ys, Zt = maps
     out = {}
 
@@ -291,11 +293,12 @@ def build(ext, maps):
         out["in_rdoor_" + s] = (inner("rdoor_" + s, .050), "headliner", "cabin")
         out["in_fdoor_" + s] = (inner("fdoor_" + s, .062), "dash", "door" if s == "R" else "cabin")
     m = ext["fdoor_R"][0]
-    v, f, n = rim(m, .062); out["door_edge_R"] = ((v, f, n), "satin_black", "door")
-    v, f, n = rim(split(ext["body_R"][0], .44 - ext["body_R"][0][0][:, 0])[0], .040); out["aperture_R"] = ((v, f, n), "satin_black", "cabin")
+    # black inner edges start where the painted flanges (12 mm) end, so the two never share a surface
+    out["door_edge_R"] = (rim(offset(m, -.0118), .050), "satin_black", "door")
+    out["aperture_R"] = (rim(offset(split(ext["body_R"][0], .44 - ext["body_R"][0][0][:, 0])[0], -.0118), .028), "satin_black", "cabin")
     # rear-view mirror and visors
-    out["mirror_in"] = (merge(box((1.150, 0, 1.385), (.030, .235, .062), .014, rotm("z", 4)), tube([(1.115, 0, 1.415), (1.075, 0, 1.462)], .010, 10)), "gloss_black", "cabin")
-    out["visors"] = (merge(*[box((1.235, s * .36, 1.488), (.150, .36, .018), .008, rotm("y", 14)) for s in (-1, 1)]), "headliner", "cabin")
+    out["mirror_in"] = (merge(box((1.050, 0, 1.392), (.030, .235, .062), .014, rotm("z", 4)), tube([(1.020, 0, 1.420), (.955, 0, 1.468)], .010, 10), box((.930, 0, 1.448), (.120, .110, .040), .014, rotm("y", -21))), "gloss_black", "cabin")
+    out["visors"] = (merge(*[box((1.135, s * .36, 1.492), (.150, .36, .018), .008, rotm("y", -13)) for s in (-1, 1)]), "headliner", "cabin")
     # screens (uv quads)
     em = frame(T.MMI_YAW, T.MMI_TILT); ev = frame(0, np.deg2rad(9))
     scr = {"mmi": quad(np.array(T.MMI_C), em, T.MMI_W, T.MMI_H, 0.0004), "cluster": quad(VC_C, ev, VC_W, VC_H, .0004)}
@@ -305,8 +308,8 @@ def build(ext, maps):
 if __name__ == "__main__":
     import q4_parts as Q
     h = float(sys.argv[1]); work = sys.argv[2]
-    ext, maps = Q.assemble(h)
+    ext, maps, clean = Q.assemble(h)
     pickle.dump(ext, open(work + "/ext.pkl", "wb"))
-    cab, scr = build(ext, maps)
+    cab, scr = build(clean, maps)
     pickle.dump((cab, scr), open(work + "/cabin.pkl", "wb"))
     print("cabin parts", len(cab), "faces", sum(len(q[0][1]) for q in cab.values()), "ext faces", sum(len(q[0][1]) for q in ext.values()))

@@ -14,7 +14,7 @@ ap.add_argument("--pct", type=int, default=100); ap.add_argument("--spp", type=i
 ap.add_argument("--mask", action="store_true"); ap.add_argument("--threads", type=int, default=0)
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
-frames = list(range(max(a.first - 1, 0), a.last + 2))
+frames = [f for f in range(T.N_FRAMES + 2) if T.t_of(f - 1) <= T.T_FULL]      # key the whole film even for a partial render: curve handles depend on their neighbours
 sc = scene.build(a.work, a.fonts, frames, pct=a.pct, spp=a.spp or 16, parts=("ext", "cabin") if a.mask else ("ext", "chassis", "cabin"))
 if a.threads:
     sc.render.threads_mode = "FIXED"; sc.render.threads = a.threads

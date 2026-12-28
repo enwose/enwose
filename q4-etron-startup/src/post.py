@@ -17,7 +17,7 @@ def _frame(phi, tau):
 
 
 SCREENS = {"mmi": (np.array(T.MMI_C), _frame(T.MMI_YAW, T.MMI_TILT), T.MMI_W, T.MMI_H),
-           "cluster": (np.array([0.905, 0.370, 1.036]), _frame(0, np.deg2rad(9)), 0.246, 0.0925)}
+           "cluster": (np.array([0.920, 0.370, 1.036]), _frame(0, np.deg2rad(9)), 0.246, 0.0925)}
 
 
 GLASS = (.037, .031)     # the panel's black border beyond the lit area, up to its metal rim

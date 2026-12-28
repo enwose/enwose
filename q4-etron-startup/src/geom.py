@@ -23,6 +23,17 @@ def profile(pts, sigma=0.02, step=0.002):
     return lambda x: cs(np.clip(x, lo, hi))
 
 
+def faired(pts, segments, sigma=0.02, step=0.002):
+    """profile() with long stretches made fair: each (start, end, degree) becomes one least-squares polynomial, so reflections run clean."""
+    p = np.array(sorted(pts), float); q = []
+    for a, b, deg in segments:
+        s = (p[:, 0] >= a - 1e-9) & (p[:, 0] <= b + 1e-9)
+        c = np.polynomial.Polynomial.fit(p[s, 0], p[s, 1], deg); t = np.linspace(a, b, max(int(round((b - a) / 0.015)), 2) + 1)
+        q += list(zip(t, c(t)))
+    q += [tuple(r) for r in p if not any(a - 1e-9 <= r[0] <= b + 1e-9 for a, b, _ in segments)]
+    return profile(q, sigma, step)
+
+
 def smoothstep(a, b, x):
     t = np.clip((np.asarray(x, float) - a) / (b - a), 0, 1)
     return t * t * t * (t * (6 * t - 15) + 10)
@@ -111,6 +122,50 @@ def isosurface(F, xs, ys, zs, level=0.0):
     fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
     flip = np.sum(fn * n[f[:, 0]], 1) < 0
     f = f.copy(); f[flip] = f[flip][:, ::-1]
+    return v, f, n
+
+
+def refine(mesh, fn, rounds=3, angle=3.0, eps=0.0012, step=0.006, shortest=0.0022):
+    """Move vertices exactly onto fn(p)=0 and take exact normals there. Edges are split wherever the true normal at their midpoint is more
+    than `angle` degrees from the interpolated one, so narrow ridges between two vertices are found as well."""
+    v, f, _ = mesh
+
+    def grad(p):
+        g = np.empty_like(p)
+        for a in range(3):
+            e = np.zeros(3); e[a] = eps
+            g[:, a] = (fn(p + e) - fn(p - e)) / (2 * eps)
+        return g
+
+    def unit(g):
+        return g / (np.linalg.norm(g, axis=1, keepdims=True) + 1e-12)
+
+    def settle(p):
+        for _ in range(2):
+            g = grad(p); ln = np.linalg.norm(g, axis=1) + 1e-9
+            p = p - (np.clip(fn(p) / ln, -step, step) / ln)[:, None] * g
+        return p, unit(grad(p))
+    v, n = settle(np.asarray(v, float)); c = np.cos(np.deg2rad(angle)); fine = np.zeros(0, np.int64)
+    for _ in range(rounds):
+        e = np.sort(np.vstack([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1)
+        u, inv = np.unique((e[:, 0].astype(np.int64) << 32) + e[:, 1], return_inverse=True); inv = inv.ravel()
+        a, b = u >> 32, u & 0xffffffff
+        todo = np.flatnonzero(~np.isin(u, fine, assume_unique=True) & (np.linalg.norm(v[a] - v[b], axis=1) > shortest)); cut = np.zeros(len(u), bool)
+        for q in np.array_split(todo, len(todo) // 400000 + 1):
+            cut[q] = np.sum(unit(grad((v[a[q]] + v[b[q]]) / 2)) * unit(n[a[q]] + n[b[q]]), 1) < c
+        fine = u[~cut]
+        if not cut.any():
+            break
+        mid = np.full(len(u), -1, np.int64); mid[cut] = len(v) + np.arange(cut.sum())
+        nv, nn = settle((v[a[cut]] + v[b[cut]]) / 2)
+        m = mid[inv].reshape(3, -1).T; k = (m >= 0).sum(1); out = [f[k == 0]]
+        for r in range(3):                                                              # one edge cut: two triangles; two cut: three
+            q = np.roll(f, -r, 1); w = np.roll(m, -r, 1)
+            s = (k == 1) & (w[:, 0] >= 0); out += [np.stack([q[s, 0], w[s, 0], q[s, 2]], 1), np.stack([w[s, 0], q[s, 1], q[s, 2]], 1)]
+            s = (k == 2) & (w[:, 2] < 0); out += [np.stack([w[s, 0], q[s, 1], w[s, 1]], 1), np.stack([q[s, 0], w[s, 0], w[s, 1]], 1), np.stack([q[s, 0], w[s, 1], q[s, 2]], 1)]
+        s = k == 3; q, w = f[s], m[s]
+        out += [np.stack([q[:, 0], w[:, 0], w[:, 2]], 1), np.stack([w[:, 0], q[:, 1], w[:, 1]], 1), np.stack([w[:, 2], w[:, 1], q[:, 2]], 1), w]
+        v, n, f = np.vstack([v, nv]), np.vstack([n, nn]), np.vstack(out).astype(np.int64)
     return v, f, n
 
 

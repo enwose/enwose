@@ -130,9 +130,10 @@ def materials(anim, work):
     M["dark_chrome"] = pbr("dark_chrome", (.20, .21, .225), .15, 1)
     M["chrome"] = pbr("chrome", (.88, .90, .93), .10, 1); M["badge"] = pbr("badge", (.88, .90, .93), .34, 1, emit=.035)
     M["grille"] = pbr("grille", (.075, .08, .085), .26, 1)
+    M["glass_far"] = thin_glass("glass_far", (.10, .11, .12), .05)          # windows on the passenger's side: only ever seen from inside, where they would mirror the studio lights
     M["glass"] = thin_glass("glass", (.10, .11, .12)); M["glass_ws"] = thin_glass("glass_ws", (.62, .66, .68))
     M["lens"] = thin_glass("lens", (.95, .97, 1.0), .9)
-    M["lamp_dark"] = pbr("lamp_dark", (.012, .012, .014), .22)
+    M["lamp_dark"] = pbr("lamp_dark", (.012, .012, .014), .22); M["lamp_dim"] = pbr("lamp_dim", (.16, .17, .18), .30, .6)
     for nm, col, fn in (("drl", (.84, .92, 1.0), T.drl), ("lamp_eye", (.80, .90, 1.0), T.lamp_eye)):
         m = pbr(nm, (.02, .02, .02), .12, emit=1, ecol=col); M[nm] = m
         anim.socket(m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"], fn)
@@ -369,7 +370,8 @@ def build(work, fonts, frames, res=(1764, 824), pct=100, spp=48, parts=("ext", "
                 car.objects.link(add_mesh(k, mesh, M[mk], coll)); continue
             reach = float(np.max(mesh[0][:, 0] + SLOPE * mesh[0][:, 2]))      # when the forming plane first touches this part
             for solid in (False, True):                                       # masked copy while forming, plain copy afterwards
-                o = add_mesh(k + ("" if solid else "_f"), mesh, M[mk] if solid else ext_mat(mk), coll); car.objects.link(o)
+                mat = ext_mat(mk) if not solid else M["glass_far" if k in ("glass_fr_door_L", "glass_side_L") else mk]
+                o = add_mesh(k + ("" if solid else "_f"), mesh, mat, coll); car.objects.link(o)
                 if g == "door":
                     o.parent = door; o.matrix_parent_inverse = Matrix.Translation(-Vector(T.HINGE))
                 anim.prop(o, "hide_render", (lambda t, u=k.startswith(("glass_side", "glass_rear", "glass_roof")): t < T.FORMED or (u and T.unseen(t))) if solid else (lambda t, r=reach: t >= T.FORMED or T.form_plane(t) >= r))
