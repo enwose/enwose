@@ -19,9 +19,12 @@ SCREENS = {"mmi": (np.array(T.MMI_C), _frame(T.MMI_YAW, T.MMI_TILT), T.MMI_W, T.
            "cluster": (np.array([0.905, 0.370, 1.036]), _frame(0, np.deg2rad(9)), 0.246, 0.0925)}
 
 
-def corners(name, t):
+GLASS = (.037, .031)     # the panel's black border beyond the lit area, up to its metal rim
+
+
+def corners(name, t, grow=(0, 0)):
     """Pixel positions of a screen's corners (tl, tr, br, bl) through the film camera at time t."""
-    C, (e1, e2, e3), w, h = SCREENS[name]
+    C, (e1, e2, e3), w, h = SCREENS[name]; w, h = w + grow[0], h + grow[1]
     P = np.array([C + sx * w / 2 * e1 + sy * h / 2 * e2 + e3 * .0004 for sx, sy in ((-1, 1), (1, 1), (1, -1), (-1, -1))])
     loc, tgt, roll, lens = T.camera(t)
     f = np.array(tgt) - loc; f /= np.linalg.norm(f); r = np.cross(f, [0, 0, 1.0]); r /= np.linalg.norm(r); u = np.cross(r, f)
@@ -81,10 +84,12 @@ def finish(f, frames, masks, work):
         m = load(mp)
         if m.shape[1] != W:
             m = cv2.resize(m, (W, H), interpolation=cv2.INTER_LINEAR)
-        lit = T.ramp(t, 6.75, 7.10)                    # a lit screen drowns the reflections in its own glass
-        if lit > 0 and m[..., 0].max() > .02:
-            near = cv2.GaussianBlur(cv2.dilate(m[..., 0], np.ones((25, 25), np.uint8)), (0, 0), 8)
-            x = x * (1 - .85 * lit * near[..., None])
+        if t > 6.75 and m[..., 0].max() > .02:         # a lit screen drowns the reflections in its own glass
+            dim = cv2.dilate(m[..., 0], np.ones((25, 25), np.uint8)) * T.ramp(t, 6.75, 7.10)
+            pane, z = corners("mmi", t, GLASS)
+            if z.min() > .02:
+                dim = np.maximum(dim, cv2.fillConvexPoly(np.zeros((H, W), np.float32), np.round(pane).astype(np.int32), 1.0) * T.ramp(t, 6.95, 7.20))
+            x = x * (1 - .85 * cv2.GaussianBlur(dim, (0, 0), 6)[..., None])
         if T.cluster(t) > 0 and m[..., 1].max() > .02:
             if "cl" not in _cache:
                 _cache["cl"] = load(f"{work}/cluster.png")
