@@ -37,7 +37,11 @@ Other boxes differ, so check before buying that the box accepts a custom boot an
 
 ## Accuracy
 
-The car, battery platform and cabin are original 3D models. The body follows Audi's published length, width, height and wheelbase, but its shape was not checked against photographs, so expect small differences from the real car. The home screen is a look-alike, not a copy of Audi's.
+The car, battery platform and cabin are original 3D models.
+
+- **Body:** measured from Audi's published dimension drawing (March 2021). Laid over that drawing from the side, front, rear and top, the outline, windows, doors, lamps, grille and wheel arches line up. The curves between the drawn lines were judged by eye, so expect small differences from the real car.
+- **Headlamps and black trim:** follow an Audi press photo that may show the 2026 car.
+- **Wheels, cabin and home screen:** look-alikes, not copies of Audi's.
 
 ## Rebuilding
 
@@ -49,7 +53,7 @@ pip install -r requirements.txt
 ./build.sh
 ```
 
-This needs `ffmpeg` and `curl`, and takes about an hour on four CPU cores.
+This needs `ffmpeg` and `curl`, and takes about an hour and a quarter on four CPU cores.
 
 Timing, camera path and lighting are all in `src/timeline.py`; colours and materials are in `src/scene.py`. Lettering uses Archivo (SIL Open Font License), downloaded during the build.
 

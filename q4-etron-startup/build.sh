@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rebuilds everything from scratch into out/: fonts, textures, models, frames, videos, boot-animation zips.
-# Needs Python with requirements.txt installed, plus ffmpeg and curl. Allow about an hour on four CPU cores.
+# Needs Python with requirements.txt installed, plus ffmpeg and curl. Allow about an hour and a quarter on four CPU cores.
 # Rendering picks up where it left off if you stop it and run this again.
 # For a screen of another size: ./build.sh --size 1920x720
 set -euo pipefail
