@@ -44,7 +44,7 @@ The car, battery platform and cabin are original 3D models.
 - **Headlamps:** the light pattern is the one on Audi's press car. A car with the standard LED headlights looks simpler inside the lamp.
 - **Wheels:** the standard 20-inch S line wheel, measured from a photo of a used UK car.
 - **Dashboard, steering wheel, dials and home screen:** redrawn by eye from photos of two used UK S lines, so proportions are close but not measured. The clock is left out because a recorded film would show the wrong time.
-- **Assumed, not known:** the SUV body rather than the Sportback, right-hand drive, UK standard wheels and Mythos Black paint.
+- **Assumed, not known:** the SUV body rather than the Sportback, right-hand drive and UK standard wheels. The car is confirmed black; the film uses Audi's Mythos Black.
 
 To change the paint, set `Q4_PAINT` when building. The choices are `mythos_black`, `glacier_white`, `typhoon_grey`, `floret_silver`, `geyser_blue`, `navarra_blue`, `aurora_violet` and `stone_grey`. The shades are matched by eye.
 
