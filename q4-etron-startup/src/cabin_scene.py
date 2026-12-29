@@ -18,9 +18,11 @@ def add(work, fonts, anim, M, coll, door, add_mesh, screen_mat, text):
         o = add_mesh("screen_" + k, mesh, screen_mat("scr_" + k), coll, uv=uv); objs.append(o)
     # temperature read-outs on the climate bar (reads from the seats: right = +y)
     R = Matrix(((0, 0, 1), (1, 0, 0), (0, 1, 0))).to_4x4()
-    for y in (-.086, .086):
-        o = text(f"temp{y}", "21.0", f"{fonts}/ArchivoSemiExp-Medium.ttf", .0125, .0001, 0, M["icon"], coll)
-        o.matrix_world = Matrix.Translation((.9496, y, .8285)) @ R; objs.append(o)
+    for y in (T.HV_Y - .072, T.HV_Y + .072):
+        o = text(f"temp{y}", "21.0", f"{fonts}/ArchivoSemiExp-Medium.ttf", .0100, .0001, 0, M["icon"], coll)
+        o.matrix_world = Matrix.Translation((.9402, y, T.HV_Z + .0065)) @ R; objs.append(o)
+    o = text("etron_dash", "e-tron", f"{fonts}/ArchivoExp-Medium.ttf", .0110, .0002, 0, M["badge"], coll)
+    o.matrix_world = Matrix.Translation(T.ETRON) @ Matrix.Rotation(T.ETRON_YAW, 4, "Z") @ R; objs.append(o)
     for o in objs:                       # nothing inside is needed before the body forms
         anim.prop(o, "hide_render", lambda t, b=o.name.startswith("cab_bench"): t < T.CABIN_ON or (b and T.unseen(t)))
 

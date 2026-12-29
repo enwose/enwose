@@ -28,6 +28,9 @@ MMI_C = (0.948, 0.000, 0.992)
 MMI_W, MMI_H = 0.2670, 0.2670 * 824 / 1764
 MMI_YAW, MMI_TILT = np.deg2rad(7.0), np.deg2rad(8.0)
 
+HV_Y, HV_Z = -.012, .8610      # climate bar
+ETRON, ETRON_YAW = (.9790, -.252, .9180), np.deg2rad(-2.8)       # small badge on the passenger's side
+
 
 def t_of(frame):
     return (frame - 1) / FPS

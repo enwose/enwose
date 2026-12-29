@@ -3,6 +3,7 @@ import numpy as np, pickle, sys, time
 from geom import *
 import q4_body as B
 from q4_body import WB, ZW, RA
+from scipy.ndimage import gaussian_filter
 
 GAP = 0.0019
 
@@ -48,7 +49,7 @@ BONNET = np.array([(-0.786, 0.0), (-0.781, 0.20), (-0.764, 0.38), (-0.738, 0.468
 PANO = np.array([(1.170, 0.0), (1.182, 0.400), (1.230, 0.452), (2.400, 0.432), (2.452, 0.385), (2.460, 0.0)])
 BUMPER_F = np.array([(-1.1, .10), (-0.201, .10), (-0.201, .766), (-0.354, .914), (-0.50, .872), (-1.1, .872)])
 BUMPER_R = np.array([(3.096, .10), (3.096, .728), (3.188, .777), (3.302, .940), (3.50, .955), (3.90, .975), (3.90, .10)])
-LIP_Y = ([0, .655, .735, .800, .855, 1.0], [.2430, .2430, .2460, .2560, .2660, .2700])        # lower edge of the painted front lip
+LIP_Y = ([0, .655, .735, .800, .855, 1.0], [.2060, .2060, .2460, .2560, .2660, .2700])        # lower edge of the painted front lip
 
 
 def fcut(z):
@@ -84,7 +85,8 @@ def build(h=0.008):
     trim = offset(trim, 0.0025); trim = merge(trim, rim(trim, 0.008))
     side_of = lambda q: np.maximum(q[0][:, 0] - bcut(q[0][:, 2]), fcut(q[0][:, 2]) - q[0][:, 0])        # negative: belongs to the front door
     belt, trim = split(trim, trim[0][:, 2] - np.interp(trim[0][:, 0], [.40, .65, .89, 1.34, 1.63, 2.47, 2.85, 2.90], [1.112, 1.102, 1.094, 1.115, 1.124, 1.153, 1.165, 1.175]) - .001)
-    P["trim_belt_f"], P["trim_belt"] = split(belt, side_of(belt)); P["trim_dlo_f"], P["trim_dlo"] = split(trim, side_of(trim))
+    dark, belt = split(belt, belt[0][:, 0] - .885)                                             # the bright strip ends at the mirror
+    trim = merge(trim, dark); P["trim_belt_f"], P["trim_belt"] = split(belt, side_of(belt)); P["trim_dlo_f"], P["trim_dlo"] = split(trim, side_of(trim))
     v = glass[0]
     corner, glass = split(glass, v[:, 0] - fcut(v[:, 2]))
     pil, glass = split(glass, np.minimum(poly_sdf(B.B_POST, glass[0][:, 0], glass[0][:, 2]), poly_sdf(B.C_POST, glass[0][:, 0], glass[0][:, 2])))
@@ -117,12 +119,16 @@ def build(h=0.008):
     P["grille_frame"] = merge(offset(fr, 0.003), rim(offset(fr, 0.003), 0.034))
     lp, m = split(m, region_lamp(m))
     P["lamp_back"] = offset(lp, -0.052); P["lamp_lens"] = offset(lp, 0.0005); P["lamp_rim"] = rim(lp, 0.052)
-    g, m = split(m, region_front(m, B.MASK, 0.004))                                         # gloss mask between grille and lamps, running on as a slim line under the fold
+    bon = np.where((m[0][:, 2] > 0.80) & (m[0][:, 0] < 0.35), poly_sdf(mir(BONNET, 1), m[0][:, 0], m[0][:, 1], 0.030), 1.0)
+    g, m = split(m, np.maximum(region_front(m, B.MASK, 0.004), 2 * GAP - bon))                                         # gloss mask between grille and lamps, running on as a slim line under the fold
     P["mask"] = offset(g, -0.0025)
     ik, m = split(m, region_front(m, B.VENT, 0.010))
     P["vent_back"] = offset(ik, -0.055); P["vent_rim"] = rim(ik, 0.055)
     g, m = split(m, region_front(m, B.VENT_BLADE, 0.004))
-    P["vent_blade"] = merge(offset(g, 0.004), rim(offset(g, 0.004), 0.010))
+    o_, i_ = curve(B.FIN_O, 40), curve(B.FIN_I, 40); o_[:, 2] = np.minimum(o_[:, 2], .674)
+    P["vent_blade"] = merge(grid_strip(i_, o_, np.array([-.7, .7, 0])), grid_strip(i_, i_ + [.045, -.012, 0], np.array([0, -1.0, 0])), grid_strip(o_, o_ + [.014, -.010, 0], np.array([.5, .8, 0])))
+    g, m = split(m, region_front(m, B.BLADE, 0.003))
+    P["blade"] = merge(offset(g, 0.005), rim(offset(g, 0.005), 0.014))
     ik, m = split(m, region_front(m, B.INTAKE, 0.008))
     P["intake_back"] = offset(ik, -0.070); P["intake_rim"] = rim(ik, 0.070)
 
@@ -134,6 +140,16 @@ def build(h=0.008):
     zc = np.where(v[:, 0] < 0.2, np.where(v[:, 0] < -0.55, np.interp(np.abs(v[:, 1]), *LIP_Y), .270), np.where(v[:, 0] > 2.5, .300, B.Z_SILL(v[:, 0])))
     g, m = split(m, v[:, 2] - zc)
     P["lower_trim"] = offset(g, -0.003); P["lower_rim"] = rim(m, 0.010, skip=lambda p: p[:, 2] > 0.36)
+
+    g, m = split(m, region_front(m, B.SKID, 0.003))
+    P["skid"] = merge(offset(g, 0.003), rim(offset(g, 0.003), 0.012))
+    g, m = split(m, region_front(m, B.FLAP_F, 0.006))
+    P["corner"] = merge(offset(g, 0.004), rim(offset(g, 0.004), 0.012))
+    g, m = split(m, np.minimum(arch_s(m[0], B.ARCHES[0], B.RC), arch_s(m[0], B.ARCHES[1], B.RC)))        # dark mouldings round the arches
+    P["arch_trim"] = merge(g, rim(g, 0.008))
+    v = m[0]
+    g, m = split(m, np.where(v[:, 0] > 3.0, v[:, 2] - .425, 1.0))
+    P["lower_r"] = offset(g, 0.001)
 
     # ---------------- shut lines (true gaps)
     def cut(mm, sfun, gap=GAP):
@@ -148,8 +164,9 @@ def build(h=0.008):
     joint = lambda q: np.where((q[0][:, 1] > 0.6) & (q[0][:, 0] > 0.42) & (q[0][:, 0] < 2.36), q[0][:, 2] - B.Z_CLAD(q[0][:, 0]), 1.0)
     for k in ("fdoor", "rdoor"):                                                              # sill moulding, a separate piece on each door
         lo, up = cut(clean[k], joint, 0.0013)
-        P[k] = up; P[k + "_low"] = offset(lo, 0.0015)
-        P[k + "_rim"] = merge(rim(up, 0.012), rim(P[k + "_low"], 0.012))
+        lo = offset(lo, 0.0015); P[k] = up; P[k + "_rim"] = merge(rim(up, 0.012), rim(lo, 0.012))
+        P[k + "_strip"], P[k + "_low"] = split(lo, np.where((lo[0][:, 0] > B.WEDGE[0][0]) & (lo[0][:, 0] < B.WEDGE[0][-1]), np.interp(lo[0][:, 0], *B.WEDGE) - lo[0][:, 2], 1.0))
+        P[k + "_strip"] = offset(P[k + "_strip"], 0.0015)
     lo, m = cut(m, joint, 0.0013)
     P["body_low"] = offset(lo, 0.0015)
     P["bumper_f"], m = cut(m, lambda q: np.where((q[0][:, 0] < -0.1) & (q[0][:, 2] < 0.95), poly_sdf(BUMPER_F, q[0][:, 0], q[0][:, 2]), 1.0), 0.0014)
@@ -184,52 +201,66 @@ def disc(c, r, depth=0.006):
     return v * [-1, 1, 1] + np.asarray(c, float), f[:, ::-1].copy(), n * [-1, 1, 1]
 
 
+def grid_strip(A, C, want):
+    """Ribbon between two polylines, normals on the side of `want`."""
+    m = len(A); V = np.vstack([A, C]); i = np.arange(m - 1); F_ = np.vstack([np.stack([i, i + 1, i + 1 + m], 1), np.stack([i, i + 1 + m, i + m], 1)])
+    t = np.gradient((A + C) / 2, axis=0); n = np.cross(t, C - A); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12; n *= np.where(n @ want < 0, -1, 1)[:, None]; N_ = np.vstack([n, n])
+    fn = np.cross(V[F_[:, 1]] - V[F_[:, 0]], V[F_[:, 2]] - V[F_[:, 0]]); fl = np.sum(fn * N_[F_[:, 0]], 1) < 0; F_[fl] = F_[fl][:, ::-1]
+    return V, F_, N_
+
+
+def disc_plain(c, r):
+    v, f, n = lathe([(0, .004), (r - .003, .004), (r, .001), (r, -.018)], 56, "x")
+    return v * [-1, 1, 1] + np.asarray(c, float), f[:, ::-1].copy(), n * [-1, 1, 1]
+
+
 def front_details(maps):
     Xf, Ys, Zt = maps
     P = {}
-    # closed Singleframe: upright blades following the nose
-    slats = []
-    gp = mir(B.GRILLE, 0)
-    for y in np.arange(-0.4914, 0.4920, 0.0234):
-        zz = np.linspace(0.502, 0.838, 60)
-        ins = poly_sdf(gp, np.full_like(zz, y), zz, 0.014) < -0.004
-        if ins.sum() < 4:
-            continue
-        zz = np.linspace(zz[ins][0], zz[ins][-1], 26)
-        x = Xf(np.full_like(zz, y), zz) + 0.012
-        slats.append(tube(np.stack([x, np.full_like(zz, y), zz], 1), 0.0042, 8, up=(0, 1, 0), flat=2.0))
-    P["grille_slats"] = merge(*slats)
+    # closed Singleframe: twelve dark louvres with short bright dashes, set like brickwork
+    gp = mir(B.GRILLE, 0); louvres, dashes = [], []
+    zk = [.822, .797, .768, .739, .710, .684, .654, .627, .600, .570, .542, .514]; rise = lambda y: .06 * y * y - .0035
+    ribbon = lambda A, C: grid_strip(A, C, np.array([-1.0, 0, 0]))
+    yy = np.linspace(-.50, .50, 401)
+    for k, z0 in enumerate(zk + [.490]):
+        top = (zk[k - 1] if k else .846) - .0055
+        lo, hi = z0 + .0045 + rise(yy), top + rise(yy)
+        lo, hi = np.maximum(lo, .4965), np.minimum(hi, .8345)
+        ok = (np.maximum(poly_sdf(gp, yy, (lo + hi) / 2, .012), hi * 0) < .002) & (hi - lo > .003)
+        i = np.where(ok)[0]
+        if len(i) > 4:
+            q = yy[i]; louvres.append(ribbon(np.stack([Xf(np.abs(q), lo[i]) + .010, q, lo[i]], 1), np.stack([Xf(np.abs(q), hi[i]) + .021, q, hi[i]], 1)))
+        if k == 12:
+            break
+        pitch = .1155 - .0055 * k / 11
+        for n in range(-5, 6):
+            yc = (n + (.5 if k % 2 == 0 else 0)) * pitch; sl = .0045
+            a, c = yc - .031, yc + .031; g = np.linspace(a, c, 14); w = poly_sdf(gp, g, z0 + rise(g), .012) < -.006
+            if w.sum() < 5:
+                continue
+            a, c = g[w][0], g[w][-1]; u = np.linspace(a, c, 10); d = np.linspace(a + sl, c - sl, 10)                 # upper edge longer than the lower one
+            zt, zb = z0 + rise(u) + .0042, z0 + rise(d) - .0042
+            T_, D_ = np.stack([Xf(np.abs(u), zt) + .0075, u, zt], 1), np.stack([Xf(np.abs(d), zb) + .0055, d, zb], 1)
+            dashes += [ribbon(D_, T_), grid_strip(T_, T_ + [.009, 0, 0], np.array([0, 0, 1.0])), grid_strip(D_ + [.009, 0, 0], D_, np.array([0, 0, -1.0]))]
+    P["grille_slats"] = merge(*louvres); P["grille_dashes"] = merge(*dashes)
     # rings on their black carrier, wrapped onto the nose; radar and camera below
     zc = 0.775
     v, f, n = rings((0, 0, 0), 0.107, 0.0122, depth=0.75)
     v = v + [0, 0, zc]
     v[:, 0] += Xf(np.abs(v[:, 1]), np.full(len(v), zc)) - 0.012
     P["rings_front"] = (v, f, n)
-    ph = np.linspace(0, 2 * np.pi, 90, endpoint=False); se = lambda c, e: np.sign(c) * np.abs(c) ** e
-    yy, zz = 0.170 * se(np.cos(ph), .55), zc + 0.0625 * se(np.sin(ph), .75)
-    V, Fc = [], []
-    for k, (q, d) in enumerate(((1.0, .010), (1.0, -.0005), (.96, -.003), (.5, -.003), (0.0, -.003))):
-        V.append(np.stack([Xf(np.abs(yy * q), zc + (zz - zc) * q) + d, yy * q, zc + (zz - zc) * q], 1))
-    V = np.vstack(V); m = len(ph)
-    for k in range(4):
-        i = np.arange(m); j = (i + 1) % m
-        Fc += [np.stack([k * m + i, k * m + j, (k + 1) * m + j], 1), np.stack([k * m + i, (k + 1) * m + j, (k + 1) * m + i], 1)]
-    Fc = np.vstack(Fc); N_ = np.tile([-1.0, 0, 0], (len(V), 1)); N_[:m] = N_[m:2 * m] = np.stack([0 * ph, np.cos(ph), np.sin(ph)], 1)
-    fn = np.cross(V[Fc[:, 1]] - V[Fc[:, 0]], V[Fc[:, 2]] - V[Fc[:, 0]]); fl = np.sum(fn * N_[Fc[:, 0]], 1) < 0; Fc[fl] = Fc[fl][:, ::-1]
-    P["badge_plate"] = (V, Fc, N_)
+    P["badge_plate"] = merge(*[disc_plain((float(np.ravel(Xf(abs(c), zc))[0]) - .008, c, zc), .0565) for c in (np.arange(4) - 1.5) * .624 * .107])
     x0 = lambda y, z: float(np.ravel(Xf(abs(y), z))[0])
-    P["sensors"] = merge(disc((x0(0, .703), 0, .703), .0125), *[disc((x0(y, .387) + .012, y, .387), .017) for y in (-.287, .287)])
-    # lower intake: three bars and paired ribs set back in the opening
+    P["sensors"] = merge(disc((x0(0, .703) + .004, 0, .703), .0125), *[disc((x0(y, .387) + .012, y, .387), .017) for y in (-.285, .285)], *[disc((x0(y, .534) + .014, y, .534), .0135) for y in (-.780, .780)])
+    # lower intake: three stepped slats, solid panels toward the ends
     ip = mir(B.INTAKE, 0); bars = []
-    for z in (0.329, 0.367, 0.407):
-        yy = np.linspace(-0.68, 0.68, 120); ins = poly_sdf(ip, yy, np.full_like(yy, z), 0.008) < -0.002
-        yy = np.linspace(yy[ins][0], yy[ins][-1], 70)
-        bars.append(tube(np.stack([Xf(np.abs(yy), np.full_like(yy, z)) + 0.020, yy, np.full_like(yy, z)], 1), 0.0052, 8, flat=.9))
-    for y in (.065, .125, .255, .318, .470, .560):
-        for sg in (-1, 1):
-            zz = np.linspace(0.300, 0.436, 40); ins = poly_sdf(ip, np.full_like(zz, sg * y), zz, 0.008) < 0.0
-            zz = np.linspace(zz[ins][0], zz[ins][-1], 12)
-            bars.append(tube(np.stack([Xf(np.full_like(zz, y), zz) + 0.036, np.full_like(zz, sg * y), zz], 1), 0.0042, 6, up=(0, 1, 0), flat=1.6))
+    for z in (.328, .366, .402):
+        yy = np.linspace(-.76, .76, 700); step = .004 * smoothstep(-.25, .25, np.sin(2 * np.pi * np.abs(yy) / .20 + .6)); zz = z + step + .012 * np.abs(yy) ** 1.5
+        ins = poly_sdf(ip, yy, zz, .004) < -.004; yy, zz = yy[ins], zz[ins]
+        bars.append(tube(np.stack([Xf(np.abs(yy), zz) + .018, yy, zz], 1), .0068, 8, flat=.45))
+    for sg in (-1, 1):
+        for z0, z1, y0, y1 in ((.309, .328, .49, .655), (.341, .365, .49, .655), (.378, .394, .49, .545)):
+            q = np.linspace(y0, y1, 14); bars.append(grid_strip(np.stack([Xf(q, 0 * q + z0) + .034, sg * q, 0 * q + z0], 1), np.stack([Xf(q, 0 * q + z1) + .034, sg * q, 0 * q + z1], 1), np.array([-1.0, 0, 0])))
     P["intake_bars"] = merge(*bars)
     return P
 
@@ -241,47 +272,29 @@ def lamp_details(maps):
     def on(y, z, d):
         y, z = np.asarray(y, float), np.asarray(z, float)
         return np.stack([Xf(y, z) + d, y, z], -1)
-    top = lambda y: np.interp(y, [.452, .730, .825, .87], [.879, .930, .950, .955])
-
-    def blade(y0, y1, drop, half, d=0.012):          # flat light strip that follows the lens, drop below the top edge
-        y = np.linspace(y0, y1, max(2, int((y1 - y0) / .012) + 1)); z = top(y) - drop
-        a, b = on(y, z + half, d), on(y, z - half, d)
-        m = len(y); V = np.vstack([a, b]); i = np.arange(m - 1)
-        F_ = np.vstack([np.stack([i, i + 1, i + 1 + m], 1), np.stack([i, i + 1 + m, i + m], 1)])
-        t = np.gradient((a + b) / 2, axis=0); n = np.cross(t, a - b); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
-        n *= np.where(n[:, :1] > 0, -1, 1); N_ = np.vstack([n, n])
-        fn = np.cross(V[F_[:, 1]] - V[F_[:, 0]], V[F_[:, 2]] - V[F_[:, 0]]); fl = np.sum(fn * N_[F_[:, 0]], 1) < 0; F_[fl] = F_[fl][:, ::-1]
-        return V, F_, N_
-
-    def comb(y0, y1, drop, half, lit):
-        on_, off = [], []
-        pitch = .0122; k = int((y1 - y0) / pitch)
-        for i in range(k):
-            f = (i + .5) / k; y = y0 + i * pitch
-            v, fc, n = blade(y, y + pitch * .62, drop, half)
-            m = len(v) // 2; v[:m, 1] += .0055                                # segments lean outward
-            v[:, 0] = Xf(v[:, 1], v[:, 2]) + .012
-            (on_ if any(a <= f <= b for a, b in lit) else off).append((v, fc, n))
-        return on_, off
-    u_on, u_off = comb(.500, .800, .0265, .0092, ((0, .41), (.78, 1)))
-    l_on, l_off = comb(.572, .800, .0725, .0082, ((.20, .72),))
-    bar = blade(.538, .806, .0500, .0052)
-    low = blade(.585, .836, .0895, .0024)
-    P["drl"] = merge(bar, *u_on, *l_on); P["lamp_dim"] = merge(low, *u_off, *l_off)
-    mods, eyes = [], []
-    for k, yc in enumerate((.648, .706, .762)):
-        zc = .7875 + .105 * (yc - .648) + .004
-        p = on(yc, zc, .030); r = rotm("z", -16 - 26 * k / 2)
-        mods.append(box(p, (.030, .050, .030), .005, r)); eyes.append(box(p + r @ np.array([-.0145, 0, 0]), (.005, .030, .009), .002, r))
-    P["lamp_mods"] = merge(*mods); P["lamp_eyes"] = merge(*eyes)
-    # slats and round sensor of the side intake
-    bl = []
-    for z in (.655, .603, .553, .503, .456):
-        yy = np.linspace(.735, .86, 40); s = poly_sdf(B.VENT, yy, np.full_like(yy, z), .010) < -.002
-        if s.sum() > 3:
-            yy = np.linspace(yy[s][0], yy[s][-1], 14); bl.append(tube(on(yy, np.full(14, z), .018), .0055, 8, flat=.7))
-    P["vent_slats"] = merge(*bl)
+    def patch(q, d):                                 # small lit tile following the lens; corners: top-inner, top-outer, bottom-outer, bottom-inner
+        q = np.asarray(q, float); m = max(2, int(np.hypot(*(q[1] - q[0])) / .010) + 2); t = np.linspace(0, 1, m)[:, None]
+        a, b = q[0] + (q[1] - q[0]) * t, q[3] + (q[2] - q[3]) * t
+        return grid_strip(on(a[:, 0], a[:, 1], d), on(b[:, 0], b[:, 1], d), np.array([-1.0, .3, 0]))
+    P["drl"] = merge(*[patch(q, .012) for q in B.LAMP_Q["drl"]]); P["lamp_dim"] = merge(*[patch(q, .014) for q in B.LAMP_Q["dim"]]); P["lamp_eyes"] = merge(*[patch(q, .012) for q in B.LAMP_Q["eye"]])
+    def sm(p):                                       # fair the sheet across the look-up grid
+        p[:, 0] = np.polyval(np.polyfit(p[:, 1], p[:, 0], 5), p[:, 1]); return p
+    y = np.linspace(.600, .846, 40); zt = np.interp(y, [.600, .846], [.809, .870]); zb = np.interp(y, [.600, .782, .822, .846], [.752, .786, .803, .830])     # black lower half
+    P["lamp_mods"] = grid_strip(sm(on(y, zt, .010)), sm(on(y, zb, .010)), np.array([-1.0, .3, 0]))
+    # upright panel with the round sensor inside the side intake
+    z = np.linspace(.420, .664, 30); yi = np.interp(z, [.42, .47, .56, .664], [.768, .757, .750, .752]); yo = np.interp(z, [.42, .447, .487, .558, .664], [.784, .799, .808, .808, .799])
+    P["vent_slats"] = merge(grid_strip(on(yi, z, .020), on(yo, z, .014), np.array([-1.0, .3, 0])), grid_strip(on(yi, z, .020), on(yi, z, .055), np.array([0, -1.0, 0])))
     return P
+
+
+def badge(maps):
+    """S line badge on the front wing: a slanted red field and a bright one."""
+    Xf, Ys, Zt = maps; out = []
+    for x0, x1, d in ((.4335, .4585, .0030), (.3820, .4325, .0030)):
+        z = np.array([.9425, .9605]); xa, xb = x0 + np.array([.0, .0]) - (z - .9425) * .45, x1 - (z - .9425) * .45
+        A = np.stack([np.linspace(xa[0], xb[0], 6), Ys(np.linspace(xa[0], xb[0], 6), np.full(6, z[0])) + d, np.full(6, z[0])], 1); C = np.stack([np.linspace(xa[1], xb[1], 6), Ys(np.linspace(xa[1], xb[1], 6), np.full(6, z[1])) + d, np.full(6, z[1])], 1)
+        out.append(merge(grid_strip(A, C, np.array([0, 1.0, 0])), grid_strip(A, A - [0, .005, 0], np.array([0, 0, -1.0])), grid_strip(C, C - [0, .005, 0], np.array([0, 0, 1.0]))))
+    return {"badge_red": out[0], "badge_s": out[1]}
 
 
 def loft(rows):
@@ -351,10 +364,48 @@ def rails(maps):
     return {"rail": tube(np.stack([x, y, z], 1), 0.0125, 12, flat=0.8), "fin": loft(rows)}
 
 
+# One fifth of the standard 20-inch S line wheel, seen from outside: x to the right, y outward from the hub, in mm.
+# Measured from a square-on photograph after averaging its five spokes. The pattern has a direction, so the wheels on
+# the two sides of the car are turned round, not mirrored.
+WINDOW = np.array([(-33, 215), (-28, 205), (-24.5, 165), (-19.5, 98), (-27, 81), (-40, 71), (-56, 62), (-67, 66), (-80, 82), (-110, 130), (-138, 168), (-110, 188), (-72, 206)], float) / 1000
+SLOT = np.array([(32, 166), (36, 157), (41, 161), (47, 180), (50, 217), (39, 222), (33, 200)], float) / 1000
+RECESS = np.array([(25, 112), (30, 148), (33, 245), (55, 246), (53, 172), (29, 113)], float) / 1000                                # the groove the slot sits in
+BLADE_A = np.array([(-3, 34), (12, 34), (18, 100), (24, 160), (30, 246), (28, 253), (-31, 233), (-26, 200), (-19, 130), (-10, 80)], float) / 1000
+BLADE_B = np.array([(29, 114), (52, 150), (113, 235), (70, 250), (62, 246), (58, 172)], float) / 1000
+FACET = np.array([(12, 40), (18, 100), (29, 114), (113, 235), (121, 190), (47, 98), (42, 82), (44, 62)], float) / 1000             # slopes from blade B's ridge down to the window
+
+
+def spokes_5y(Rr, h=.0021):
+    ax = np.arange(-Rr, Rr + h, h); U, V = np.meshgrid(ax, ax, indexing="ij"); R = np.hypot(U, V)
+    base = np.interp(R, [0, .035, .060, .110, .180, .235, .262], [.060, .060, .0625, .0700, .0800, .0880, .0925])
+    H = base.copy(); hole = np.full_like(U, -1.0)
+    for k in range(5):
+        c, s = np.cos(2 * np.pi * k / 5), np.sin(2 * np.pi * k / 5); u, v = c * U + s * V, -s * U + c * V
+        d = lambda q, r=0.0: poly_sdf(q, u, v, r)
+        up = .0065 * smoothstep(.0055, -.0005, d(BLADE_A)); up = np.maximum(up, .0065 * smoothstep(.0045, -.0005, d(BLADE_B)))
+        n = np.array([.121 - .029, .190 - .085]); n = np.array([n[1], -n[0]]) / np.hypot(*n)                                         # across the facet, toward the window
+        q = np.clip(((u - .029) * n[0] + (v - .114) * n[1]) / .034, 0, 1)
+        up = np.maximum(up, (.0065 - .0125 * q) * smoothstep(.004, -.001, d(FACET))); up = np.where(d(FACET) < 0, np.minimum(up, .0065 - .0125 * q), up)
+        up = up - .0130 * smoothstep(.002, -.006, d(RECESS)) * smoothstep(.108, .150, v)
+        H += up * smoothstep(.256, .236, R) * smoothstep(.026, .036, R); hole = np.maximum(hole, np.maximum(-d(WINDOW, .004), -d(SLOT, .002)))
+    H = gaussian_filter(H, 1.1)
+    yy = np.arange(.016, .108, h); Y = yy[None, None]
+    back = H - np.interp(R, [0, .07, .12, .24, .262], [.040, .040, .036, .030, .034])
+    F = np.maximum(np.maximum(smax(Y - H[..., None], hole[..., None], .0045), back[..., None] - Y), (R - (Rr - .0135))[..., None])
+    # bolt holes
+    for k in range(5):
+        a = 2 * np.pi * k / 5 + np.deg2rad(118.5); F = np.maximum(F, np.maximum(.0165 - np.hypot(U - .056 * np.cos(a), V - .056 * np.sin(a))[..., None], .044 - Y))
+    v, f, n = isosurface(F.astype(np.float32), ax, ax, yy)
+    # (right, up, out) -> car axes for the right-hand side, where the front of the car is to the viewer's right
+    v = np.stack([-v[:, 0], v[:, 2], v[:, 1]], 1); n = np.stack([-n[:, 0], n[:, 2], n[:, 1]], 1)
+    fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    return v, (f[:, ::-1].copy() if np.mean(np.sum(fn * n[f[:, 0]], 1)) < 0 else f), n
+
+
 def wheel(steer=0.0):
-    """21-inch wheel: five twin-blade aero spokes, tyre, disc and caliper. Axis = y, outside = +y."""
+    """20-inch S line wheel (5-Y-spoke), tyre, disc and caliper. Axis = y, outside = +y."""
     P = {}
-    Rt, Rr, W = ZW, 0.2840, 0.235
+    Rt, Rr, W = ZW, 0.2685, 0.235
     tyre = [(Rr - 0.004, 0.088), (Rr + 0.004, 0.106), (Rr + 0.018, 0.1165), (Rr + 0.046, 0.1185), (Rr + 0.066, 0.112), (Rt - 0.007, 0.096), (Rt - 0.0015, 0.080), (Rt, 0.055),
             (Rt, -0.055), (Rt - 0.0015, -0.080), (Rt - 0.007, -0.096), (Rr + 0.046, -0.1185), (Rr, -0.10)]
     p = curve([(a, b) for a, b in tyre], 70)
@@ -363,50 +414,17 @@ def wheel(steer=0.0):
     for yc in (0.044, 0.0155, -0.0155, -0.044):
         gr += [(Rt, yc + 0.0062), (Rt - 0.0012, yc + 0.0050), (Rt - 0.0075, yc + 0.0040), (Rt - 0.0075, yc - 0.0040), (Rt - 0.0012, yc - 0.0050), (Rt, yc - 0.0062)]
     P["tyre"] = lathe(np.vstack([p[:i0], gr, p[i1 + 1:]]), 128)
-    P["rim_barrel"] = lathe([(Rr - 0.012, 0.094), (Rr - 0.018, 0.070), (Rr - 0.030, 0.040), (Rr - 0.038, -0.09)], 128)
-    P["rim_edge"] = lathe([(Rr + 0.003, 0.092), (Rr + 0.002, 0.1005), (Rr - 0.005, 0.1025), (Rr - 0.013, 0.098), (Rr - 0.014, 0.088)], 160)
-    spokes, faces = [], []
-    ro = Rr - 0.010
-    for k in range(5):
-        a0 = 2 * np.pi * k / 5 + np.pi / 2
-        for sg in (-1, 1):
-            # each blade: narrow at hub, broad at rim, swept
-            r = np.array([0.050, 0.105, 0.180, 0.245, ro])
-            c = sg * np.array([0.10, 0.115, 0.165, 0.215, 0.255])
-            wd = np.array([0.30, 0.150, 0.080, 0.078, 0.105]) * 0.5
-            rr = np.linspace(r[0], r[-1], 24)
-            cc = PchipInterpolator(r, c)(rr); ww = PchipInterpolator(r, wd)(rr)
-            y = PchipInterpolator(r, [0.066, 0.074, 0.086, 0.094, 0.0965])(rr)
-            A, Bb = a0 + cc - ww, a0 + cc + ww
-            L = np.stack([rr * np.cos(A), y, rr * np.sin(A)], 1); R = np.stack([rr * np.cos(Bb), y, rr * np.sin(Bb)], 1)
-            ch = 0.0035
-            Li = L + (R - L) / np.linalg.norm(R - L, axis=1, keepdims=True) * ch; Ri = R - (R - L) / np.linalg.norm(R - L, axis=1, keepdims=True) * ch
-            Li[:, 1] += ch * 0.7; Ri[:, 1] += ch * 0.7
-            back = np.array([0, -0.034, 0])
-            def strip_(p0, p1, want):
-                m = len(p0); V = np.vstack([p0, p1]); i = np.arange(m - 1)
-                F_ = np.vstack([np.stack([i, i + 1, i + 1 + m], 1), np.stack([i, i + 1 + m, i + m], 1)])
-                fn = np.cross(V[F_[:, 1]] - V[F_[:, 0]], V[F_[:, 2]] - V[F_[:, 0]])
-                wv = want if callable(want) else (lambda c_: np.tile(want, (len(c_), 1)))
-                fl = np.sum(fn * wv(V[F_].mean(1)), 1) < 0
-                F_[fl] = F_[fl][:, ::-1]; fn[fl] *= -1
-                N = np.zeros_like(V)
-                for q in range(3): np.add.at(N, F_[:, q], fn)
-                N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12
-                return V, F_, N
-            faces.append(strip_(Li, Ri, np.array([0, 1.0, 0])))
-            spokes.append(strip_(L, Li, np.array([0, 1.0, 0]))); spokes.append(strip_(R, Ri, np.array([0, 1.0, 0])))
-            tl = (L - R); tl /= np.linalg.norm(tl, axis=1, keepdims=True)
-            spokes.append(strip_(L, L + back, tl.mean(0))); spokes.append(strip_(R, R + back, -tl.mean(0)))
-    P["spoke_face"] = merge(*faces); P["spoke_side"] = merge(*spokes)
-    P["hub"] = merge(lathe([(0.0, 0.071), (0.030, 0.071), (0.034, 0.068), (0.036, 0.060), (0.062, 0.062), (0.070, 0.055), (0.070, 0.02)], 64))
-    rg = rings((0, 0, 0), 0.0195, 0.0024, depth=0.5, seg=40, tseg=6)
+    P["rim_barrel"] = lathe([(Rr - 0.012, 0.094), (Rr - 0.020, 0.070), (Rr - 0.034, 0.040), (Rr - 0.040, -0.09)], 128)
+    P["rim_edge"] = lathe([(Rr + 0.003, 0.092), (Rr + 0.002, 0.1005), (Rr - 0.004, 0.1020), (Rr - 0.010, 0.0985), (Rr - 0.016, 0.0940), (Rr - 0.017, 0.086)], 160)
+    P["spoke_face"] = spokes_5y(Rr)
+    P["hub"] = lathe([(0.0, 0.071), (0.0255, 0.071), (0.0285, 0.0695), (0.030, 0.066), (0.030, 0.050)], 64)
+    rg = rings((0, 0, 0), 0.0165, 0.0020, depth=0.5, seg=40, tseg=6)
     v, f, n = rg
     P["hub_rings"] = (np.stack([v[:, 1], -v[:, 0] + 0.0716, v[:, 2]], 1), f, np.stack([n[:, 1], -n[:, 0], n[:, 2]], 1))
     bolts = []
     for k in range(5):
-        a = 2 * np.pi * k / 5 + np.pi / 2 + np.pi / 5
-        bolts.append(lathe([(0, 0.062), (0.0075, 0.062), (0.0085, 0.060), (0.0085, 0.045)], 12, center=(0.050 * np.cos(a), 0, 0.050 * np.sin(a))))
+        a = 2 * np.pi * k / 5 + np.pi - np.deg2rad(118.5)
+        bolts.append(lathe([(0, 0.058), (0.0115, 0.058), (0.0130, 0.0565), (0.0130, 0.040)], 24, center=(0.056 * np.cos(a), 0, 0.056 * np.sin(a))))
     P["bolts"] = merge(*bolts)
     P["disc"] = merge(lathe([(0.075, 0.030), (0.172, 0.030), (0.174, 0.028), (0.174, 0.006), (0.172, 0.004), (0.075, 0.004)], 128), lathe([(0.0, 0.045), (0.070, 0.045), (0.078, 0.030)], 64))
     ca = np.linspace(np.deg2rad(150), np.deg2rad(212), 24)
@@ -443,13 +461,14 @@ def liners():
 def assemble(h=0.008):
     """Returns the visible parts {name: (mesh, material, group)}, the surface look-ups and the uncut skins the cabin trim is made from."""
     P, right, clean, mp = build(h)
-    P.update(mirror_part(mp)); P.update(handles(mp)); P.update(rails(mp)); P.update(lamp_details(mp)); P.update(liners())
-    MAT = {"glass_fr_door": "glass", "glass_side": "glass", "glass_ws": "glass_ws", "glass_rear": "glass", "glass_roof": "glass", "trim_belt": "bright", "trim_belt_f": "bright", "rail": "bright", "vent_blade": "bright",
-           "mirror_blink": "bright", "grille_frame": "gloss_black", "lamp_back": "lamp_dark", "lamp_lens": "lens", "lamp_rim": "lamp_dark", "lamp_mods": "lamp_dark", "lamp_dim": "lamp_dim", "lamp_eyes": "lamp_eye", "drl": "drl",
+    P.update(mirror_part(mp)); P.update(handles(mp)); P.update(rails(mp)); P.update(lamp_details(mp)); P.update(badge(mp)); P.update(liners())
+    MAT = {"glass_fr_door": "glass", "glass_side": "glass", "glass_ws": "glass_ws", "glass_rear": "glass", "glass_roof": "glass", "trim_belt": "bright", "trim_belt_f": "bright", "rail": "silver", "vent_blade": "silver", "blade": "silver", "skid": "silver", "fdoor_strip": "silver", "rdoor_strip": "silver", "badge_red": "red", "badge_s": "chrome", "grille_dashes": "chrome",
+           "mirror_blink": "bright", "grille_frame": "silver", "lamp_back": "lamp_dark", "lamp_lens": "lens", "lamp_rim": "lamp_dark", "lamp_mods": "lamp_dark", "lamp_dim": "lamp_dim", "lamp_eyes": "lamp_eye", "drl": "drl",
            "tail_lens": "tail", "liners": "void", "grille_slats": "grille", "rings_front": "badge"}
     MAT.update({k: "gloss_black" for k in ("trim_dlo", "trim_dlo_f", "pillars", "pillars_f", "mask", "ws_border", "vent_rim", "vent_slats", "intake_rim", "mirror_low", "badge_plate", "sensors", "fin")})
     MAT.update({k: "satin_black" for k in ("rdoor_rim", "body_rim", "bonnet_rim", "cowl", "grille_back", "vent_back", "intake_back", "intake_bars", "lower_trim", "lower_rim")})
-    door = {"fdoor", "fdoor_low", "fdoor_rim", "trim_dlo_f", "trim_belt_f", "pillars_f", "glass_fr_door", "handle_f", "mirror", "mirror_low", "mirror_blink"}
+    MAT.update({k: "dark_grey" for k in ("corner", "arch_lip", "arch_trim", "lower_r", "fdoor_low", "rdoor_low", "body_low")})
+    door = {"fdoor", "fdoor_low", "fdoor_strip", "fdoor_rim", "trim_dlo_f", "trim_belt_f", "pillars_f", "glass_fr_door", "handle_f", "mirror", "mirror_low", "mirror_blink"}
     out = {}
     for k, q in P.items():
         g = "door" if k in door else "body"
@@ -458,10 +477,10 @@ def assemble(h=0.008):
     for k, q in front_details(mp).items():
         out[k] = (q, MAT[k], "body")
     W = wheel()
-    WM = {"tyre": "tyre", "rim_barrel": "rim_dark", "rim_edge": "rim_bright", "spoke_face": "rim_bright", "spoke_side": "rim_dark", "hub": "rim_dark", "hub_rings": "chrome", "bolts": "bright", "disc": "disc", "caliper": "caliper"}
+    WM = {"tyre": "tyre", "rim_barrel": "rim_dark", "rim_edge": "rim_bright", "spoke_face": "rim_bright", "hub": "rim_dark", "hub_rings": "chrome", "bolts": "rim_dark", "disc": "disc", "caliper": "caliper"}
     for wi, (cx, sy) in enumerate(((0.0, 1), (0.0, -1), (WB, 1), (WB, -1))):
         for k, q in W.items():
-            v, f, n = q if sy > 0 else mirror_y(q)
+            v, f, n = q if sy > 0 else mirror_y(q) if k == "caliper" else (q[0] * [-1, -1, 1], q[1], q[2] * [-1, -1, 1])
             out[f"{k}_{wi}"] = ((v + [cx, sy * (0.794 if cx == 0 else 0.785), ZW], f, n), WM[k], "wheels")
     return out, mp, {k + "_R": (q, None, None) for k, q in clean.items()} | {k + "_L": (mirror_y(q), None, None) for k, q in clean.items()}
 

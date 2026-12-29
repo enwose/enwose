@@ -117,11 +117,17 @@ def thin_glass(name, tint, refl=1.0, rough=0.0):
 
 
 # ---------------------------------------------------------------- materials
+# the eight colours a 2022 car could be ordered in (base colour, metallic, roughness); colours matched by eye. Choose with Q4_PAINT=name
+PAINTS = {"mythos_black": ((.0016, .0019, .0024), 0, .30), "glacier_white": ((.72, .74, .76), 0, .35), "typhoon_grey": ((.060, .064, .070), .8, .32), "floret_silver": ((.42, .44, .46), .85, .32),
+          "geyser_blue": ((.13, .19, .25), .75, .32), "navarra_blue": ((.004, .012, .055), .6, .32), "aurora_violet": ((.030, .014, .050), .7, .32), "stone_grey": ((.22, .23, .24), 0, .35)}
+
+
 def materials(anim, work):
     M = {}
     # body paint: mirror black under clear coat
     m, nt, b = new_mat("paint")
-    b.inputs["Base Color"].default_value = (.0016, .0019, .0024, 1); b.inputs["Roughness"].default_value = .30; b.inputs["Specular IOR Level"].default_value = .25
+    col, metal, rough = PAINTS[os.environ.get("Q4_PAINT", "mythos_black")]
+    b.inputs["Base Color"].default_value = (*col, 1); b.inputs["Metallic"].default_value = metal; b.inputs["Roughness"].default_value = rough; b.inputs["Specular IOR Level"].default_value = .25
     b.inputs["Coat Weight"].default_value = 1.0; b.inputs["Coat Roughness"].default_value = .010
     M["paint"] = m
     M["gloss_black"] = pbr("gloss_black", (.003, .003, .004), .06)
@@ -129,7 +135,8 @@ def materials(anim, work):
     M["bright"] = pbr("bright", (.42, .44, .47), .24, 1)
     M["dark_chrome"] = pbr("dark_chrome", (.20, .21, .225), .15, 1)
     M["chrome"] = pbr("chrome", (.88, .90, .93), .10, 1); M["badge"] = pbr("badge", (.88, .90, .93), .34, 1, emit=.035)
-    M["grille"] = pbr("grille", (.075, .08, .085), .26, 1)
+    M["grille"] = pbr("grille", (.10, .105, .112), .40, 1); M["silver"] = pbr("silver", (.60, .62, .65), .33, 1)
+    M["dark_grey"] = pbr("dark_grey", (.030, .032, .037), .42, .5, coat=.2); M["red"] = pbr("red", (.55, .006, .008), .25)
     M["glass_far"] = thin_glass("glass_far", (.10, .11, .12), .05)          # windows on the passenger's side: only ever seen from inside, where they would mirror the studio lights
     M["glass"] = thin_glass("glass", (.10, .11, .12)); M["glass_ws"] = thin_glass("glass_ws", (.62, .66, .68))
     M["lens"] = thin_glass("lens", (.95, .97, 1.0), .9)
@@ -145,7 +152,7 @@ def materials(anim, work):
     lit = N(nt, "ShaderNodeValue"); anim.socket(lit.outputs[0], T.tail)
     nt.links.new(math_node(nt, "MULTIPLY", math_node(nt, "GREATER_THAN", dot.outputs["Value"], 0.0), lit.outputs[0]), nt.nodes["Principled BSDF"].inputs["Emission Strength"])
     M["tyre"] = pbr("tyre", (.010, .010, .011), .50)
-    M["rim_bright"] = pbr("rim_bright", (.78, .80, .84), .33, 1); M["rim_dark"] = pbr("rim_dark", (.012, .013, .014), .22, coat=.6)
+    M["rim_bright"] = pbr("rim_bright", (.60, .62, .65), .36, .85, coat=.4); M["rim_dark"] = pbr("rim_dark", (.012, .013, .014), .22, coat=.6)
     M["disc"] = pbr("disc", (.13, .135, .145), .34, 1); M["caliper"] = pbr("caliper", (.045, .046, .05), .32, .7)
     M["void"] = pbr("void", (.0006, .0006, .0006), 1, spec=0)
     # platform
@@ -175,6 +182,7 @@ def materials(anim, work):
         nt.links.new(tc.outputs["Object"], mp.inputs[0]); nt.links.new(mp.outputs[0], im.inputs[0])
         bp = N(nt, "ShaderNodeBump"); bp.inputs["Strength"].default_value = .35; bp.inputs["Distance"].default_value = .0016; nt.links.new(im.outputs[0], bp.inputs["Height"]); nt.links.new(bp.outputs[0], b.inputs["Normal"])
     M["piano"] = pbr("piano", (.003, .003, .004), .05); M["trim_alu"] = pbr("trim_alu", (.34, .36, .39), .26, 1); M["headliner"] = pbr("headliner", (.010, .010, .011), .9, spec=.1)
+    M["decor"] = pbr("decor", (.022, .023, .025), .10, .3, coat=1); M["wedge"] = pbr("wedge", (.30, .31, .325), .42, .9); M["sw_silver"] = pbr("sw_silver", (.46, .47, .49), .36, .95)
     M["stitch"] = pbr("stitch", (.17, .175, .185), .7)
     m = pbr("ambient", (.45, .02, .01), .5, emit=1, ecol=(1, .014, .004)); M["ambient"] = m
     anim.socket(m.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"], T.ambient)

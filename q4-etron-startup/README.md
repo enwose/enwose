@@ -1,6 +1,6 @@
 # Q4 e-tron startup screen
 
-A 9-second startup film for the Audi Q4 e-tron's centre screen. It follows a custom RS7 boot animation shot for shot, with a Q4 e-tron in its place:
+A 9-second startup film for the centre screen of a 2022 Audi Q4 e-tron S line. It follows a custom RS7 boot animation shot for shot, with the Q4 in its place:
 
 1. The four rings catch the light in the dark.
 2. The camera pulls back over the battery as it lights up.
@@ -16,7 +16,7 @@ A 9-second startup film for the Audi Q4 e-tron's centre screen. It follows a cus
 | 11.6-inch | `out/q4-etron-startup_11.6in_1764x824.mp4` | `out/bootanimation_11.6in_1764x824.zip` |
 | 10.1-inch | `out/q4-etron-startup_10.1in_1540x720.mp4` | `out/bootanimation_10.1in_1540x720.zip` |
 
-These are the screens on cars built before the 2026 facelift. The facelifted car has a 12.8-inch screen. No published pixel size for it turned up, so there is no file for it yet.
+The 10.1-inch screen was standard on the 2022 S line in the UK; the 11.6-inch one was an option. These are the screens on cars built before the 2026 facelift. The facelifted car has a 12.8-inch screen. No published pixel size for it turned up, so there is no file for it yet.
 
 ## Getting it onto the car
 
@@ -40,8 +40,17 @@ Other boxes differ, so check before buying that the box accepts a custom boot an
 The car, battery platform and cabin are original 3D models.
 
 - **Body:** measured from Audi's published dimension drawing (March 2021). Laid over that drawing from the side, front, rear and top, the outline, windows, doors, lamps, grille and wheel arches line up. The curves between the drawn lines were judged by eye, so expect small differences from the real car.
-- **Headlamps and black trim:** follow an Audi press photo that may show the 2026 car.
-- **Wheels, cabin and home screen:** look-alikes, not copies of Audi's.
+- **S line front, sill strips and badges:** traced from Audi's 2021 press photos of the S line.
+- **Headlamps:** the light pattern is the one on Audi's press car. A car with the standard LED headlights looks simpler inside the lamp.
+- **Wheels:** the standard 20-inch S line wheel, measured from a photo of a used UK car.
+- **Dashboard, steering wheel, dials and home screen:** redrawn by eye from photos of two used UK S lines, so proportions are close but not measured. The clock is left out because a recorded film would show the wrong time.
+- **Assumed, not known:** the SUV body rather than the Sportback, right-hand drive, UK standard wheels and Mythos Black paint.
+
+To change the paint, set `Q4_PAINT` when building. The choices are `mythos_black`, `glacier_white`, `typhoon_grey`, `floret_silver`, `geyser_blue`, `navarra_blue`, `aurora_violet` and `stone_grey`. The shades are matched by eye.
+
+```bash
+WORK=build-white Q4_PAINT=glacier_white ./build.sh
+```
 
 ## Rebuilding
 
